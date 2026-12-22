@@ -98,8 +98,8 @@ re: clean
 	@$(MAKE) --no-print-directory
 
 f: clean
-	@$(MAKE) rel=a relp=begin --no-print-directory
-	@$(MAKE) arch=win rel=a relp=end --no-print-directory
+	@$(MAKE) arch=win rel=a relp=begin --no-print-directory
+	@$(MAKE) rel=a relp=end --no-print-directory
 
 $(NAME): $(OBJS) | $(@D)
 	$(PREREQ_DIR)

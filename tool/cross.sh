@@ -2,8 +2,12 @@
 
 # cross-compile script
 echo
-read -q "e?cross compile SDL3? (y/n) "
-if [[ $e =~ ^[Yy]$ ]]
+read -q "sdl?cross compile SDL3? (y/n) "
+echo
+read -q "mupdf?cross compile mupdf? (y/n) "
+echo
+
+if [[ $sdl =~ ^[Yy]$ ]]
 then
   sdldir=./dpd/SDL
   sdlout=./dpd/SDL-win
@@ -19,9 +23,7 @@ then
   rm -rf $sdlbuild
 fi
 
-echo
-read -q "e?cross compile mupdf? (y/n) "
-if [[ $e =~ ^[Yy]$ ]]
+if [[ $mupdf =~ ^[Yy]$ ]]
 then
   mupdfdir=./dpd/mupdf/
   cd "$mupdfdir"
