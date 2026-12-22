@@ -10,7 +10,7 @@ controller ctr;
 using std::max;
 using std::min;
 
-int main(int argc, char** argv) {
+int run(int argc, char** argv) {
   ctr.init(assetSet);
   if (argc >= 2) {
     ctr.open_file.setPending(argv[1]);
@@ -227,3 +227,15 @@ int main(int argc, char** argv) {
   ctr.close();
   return 0;
 }
+
+#if defined(TARGET_WIN)
+// narrow argv is in the ANSI code page, mupdf expects UTF-8
+extern "C" int wmain(int argc, wchar_t** wargv) {
+  char** argv = fz_argv_from_wargv(argc, wargv);
+  int result = run(argc, argv);
+  fz_free_argv(argc, argv);
+  return result;
+}
+#else
+int main(int argc, char** argv) { return run(argc, argv); }
+#endif

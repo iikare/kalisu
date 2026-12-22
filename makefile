@@ -58,7 +58,7 @@ CFLAGSSTD=$(CFLAGS) -fno-exceptions
 ifeq ($(strip $(arch)),)
 LFLAGS+=$(LD) -lraylib -lmupdf -lmupdf $(LFLAGSOSD)
 else ifeq ($(strip $(arch)),win)
-LFLAGS+=-L./dpd/mupdf/build/release -lmupdf -lmupdf-third -L./dpd/raylib/src -lraylib $(LFLAGSOSD) -static -static-libgcc -static-libstdc++ data/icon/i.res
+LFLAGS+=-L./dpd/mupdf/build/release -lmupdf -lmupdf-third -L./dpd/raylib/src -lraylib $(LFLAGSOSD) -static -static-libgcc -static-libstdc++ -municode data/icon/i.res
 endif
 
 PREREQ_DIR=@mkdir -p $(@D)
