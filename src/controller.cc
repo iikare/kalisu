@@ -8,32 +8,37 @@
 using std::max;
 using std::min;
 
-void controller::init(vector<asset>& asset_set) {
-#if defined(TARGET_REL)
-  SetTraceLogLevel(LOG_ERROR);
-#else
-  SetTraceLogLevel(LOG_ERROR);
-  // SetTraceLogLevel(LOG_DEBUG);
-  //  SetTraceLogLevel(LOG_TRACE);
-#endif
+bool controller::init(vector<asset>& asset_set) {
+  // leave ctrl-c to the default handler
+  SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+  SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");
+  SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");
 
+  if (!SDL_Init(SDL_INIT_VIDEO)) {
+    logW(LL_CRIT, "unable to initialize SDL:", SDL_GetError());
+    return false;
+  }
+
+  SDL_WindowFlags flags = 0;
 // allow resizing of window on windows
 #if defined(TARGET_WIN)
-  SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_WINDOW_RESIZABLE);
-#else
-  // SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_WINDOW_RESIZABLE);
-  SetConfigFlags(FLAG_MSAA_4X_HINT);
+  flags |= SDL_WINDOW_RESIZABLE;
 #endif
 
   const string window_title = string(W_NAME) + " " + string(W_VER);
-  InitWindow(width, height, window_title.c_str());
-  SetExitKey(KEY_F7);
-  SetWindowMinSize(W_WIDTH, W_HEIGHT);
+  if (!SDL_CreateWindowAndRenderer(window_title.c_str(), width, height, flags, &window, &renderer)) {
+    logW(LL_CRIT, "unable to create window:", SDL_GetError());
+    return false;
+  }
+  SDL_SetWindowMinimumSize(window, W_WIDTH, W_HEIGHT);
+  SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+  SDL_SetRenderVSync(renderer, 1);
 
   update_fps();
 
   init_data(asset_set);
   text.init();
+  return true;
 }
 
 void controller::init_data(const vector<asset>& asset_set) {
@@ -41,7 +46,7 @@ void controller::init_data(const vector<asset>& asset_set) {
     switch (item.assetType) {
       using enum ASSET;
       case FONT:
-        fontMap.insert(make_pair(item.assetName, make_pair(item, map<int, Font>())));
+        fontMap.insert(make_pair(item.assetName, make_pair(item, map<int, font_atlas>())));
         break;
       default:
         // these items aren't statically loaded
@@ -50,7 +55,7 @@ void controller::init_data(const vector<asset>& asset_set) {
   }
 }
 
-const Font& controller::get_font(const string& id, int size) {
+const font_atlas& controller::get_font(const string& id, int size) {
   // find if a font with this id exists
   auto fit = fontMap.find(id);
   if (fit == fontMap.end()) {
@@ -66,12 +71,8 @@ const Font& controller::get_font(const string& id, int size) {
     // created
 
     asset& tmpFontAsset = fit->second.first;
-    int lim = 255;
-    int* loc = nullptr;
-
-    Font tmp = LoadFontFromMemory(".otf", tmpFontAsset.data, tmpFontAsset.dataLen, size, loc, lim);
-
-    SetTextureFilter(tmp.texture, TEXTURE_FILTER_BILINEAR);
+    font_atlas tmp;
+    tmp.load(renderer, tmpFontAsset.data, size);
 
     fit->second.second.insert(make_pair(size, tmp));
 
@@ -143,11 +144,17 @@ void controller::load(string fp) {
     find_staves(b_ct_by_row, pix->w);
     // logQ(b_ct_by_row);
 
-    Image img = {pix->samples, pix->w, pix->h, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8};
-
-    Texture2D tex = LoadTextureFromImage(img);
-    SetTextureFilter(tex, TEXTURE_FILTER_BILINEAR);
-    pages.emplace_back(tex);
+    page_texture tex = {nullptr, pix->w, pix->h};
+    SDL_Surface* surface =
+        SDL_CreateSurfaceFrom(pix->w, pix->h, SDL_PIXELFORMAT_RGB24, pix->samples, pix->stride);
+    if (surface != nullptr) {
+      tex.tex = SDL_CreateTextureFromSurface(renderer, surface);
+      SDL_DestroySurface(surface);
+    }
+    if (tex.tex == nullptr) {
+      logW(LL_WARN, "unable to create texture for page", i + 1, "-", SDL_GetError());
+    }
+    pages.push_back(tex);
 
     fz_drop_pixmap(ctx, pix);
     fz_drop_page(ctx, page_ref);
@@ -169,7 +176,7 @@ void controller::update_title(const string& file_path) {
   const string window_title =
       string(W_NAME) + " " + string(W_VER) + (file_path == "" ? "" : " - " + p.filename().string());
   // logQ(window_title);
-  SetWindowTitle(window_title.c_str());
+  SDL_SetWindowTitle(window, window_title.c_str());
 }
 
 void controller::find_staves(vector<int> b_ct, int w) {
@@ -330,43 +337,108 @@ void controller::find_system_breakpoints() {
 }
 
 void controller::update_fps() {
-  if (c_mon != GetCurrentMonitor()) {
-    c_mon = GetCurrentMonitor();
-    SetTargetFPS(GetMonitorRefreshRate(c_mon));
+  SDL_DisplayID mon = SDL_GetDisplayForWindow(window);
+  if (c_mon != mon || frame_ns == 0) {
+    c_mon = mon;
+    const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(mon);
+    float rate = mode != nullptr && mode->refresh_rate > 0 ? mode->refresh_rate : 60.0f;
+    frame_ns = static_cast<Uint64>(SDL_NS_PER_SECOND / rate);
+  }
+}
+
+void controller::end() {
+  SDL_RenderPresent(renderer);
+
+  // a frame far shorter than the refresh interval means vsync isn't in effect
+  Uint64 spent = SDL_GetTicksNS() - frame_start;
+  if (spent < frame_ns * 3 / 4) {
+    SDL_DelayPrecise(frame_ns - spent);
   }
 }
 
 void controller::update() {
-  width = GetScreenWidth();
-  height = GetScreenHeight();
+  update_events();
+
+  int w = 0;
+  int h = 0;
+  if (SDL_GetRenderOutputSize(renderer, &w, &h) && w > 0 && h > 0) {
+    width = w;
+    height = h;
+  }
 
   update_fps();
   update_dropped_files();
+  open_file.update();
+}
+
+void controller::update_events() {
+  std::fill(std::begin(keys_pressed), std::end(keys_pressed), false);
+  first_key = SDL_SCANCODE_UNKNOWN;
+  left_pressed = false;
+  wheel = 0;
+
+  SDL_Event event;
+  while (SDL_PollEvent(&event)) {
+    switch (event.type) {
+      case SDL_EVENT_QUIT:
+        set_close();
+        break;
+      case SDL_EVENT_KEY_DOWN:
+        if (event.key.repeat) {
+          break;
+        }
+        if (event.key.scancode == SDL_SCANCODE_F7) {
+          set_close();
+        }
+        keys_pressed[event.key.scancode] = true;
+        if (first_key == SDL_SCANCODE_UNKNOWN) {
+          first_key = event.key.scancode;
+        }
+        break;
+      case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        if (event.button.button == SDL_BUTTON_LEFT) {
+          left_pressed = true;
+        }
+        break;
+      case SDL_EVENT_MOUSE_WHEEL:
+        wheel += event.wheel.y;
+        break;
+      case SDL_EVENT_DROP_FILE:
+        dropped_files.push_back(event.drop.data);
+        break;
+      case SDL_EVENT_DROP_COMPLETE:
+        drop_complete = true;
+        break;
+      default:
+        break;
+    }
+  }
 }
 
 void controller::update_dropped_files() {
-  if (IsFileDropped()) {
-    FilePathList dropFile = LoadDroppedFiles();
-    constexpr unsigned int dropLimit = 1;
-
-    if (dropFile.count > dropLimit) {
-      logW(LL_WARN, "excess files dropped - max:", dropLimit);
-    }
-
-    for (unsigned int idx = 0; idx < min(dropLimit, dropFile.count); ++idx) {
-      if (isValidExtension(getExtension(dropFile.paths[idx]))) {
-        // logQ("valid dropped file:", dropFile.paths[idx]);
-        load(dropFile.paths[idx]);
-        break;
-      }
-    }
-    UnloadDroppedFiles(dropFile);
+  if (!drop_complete) {
+    return;
   }
+  drop_complete = false;
+
+  constexpr size_t dropLimit = 1;
+  if (dropped_files.size() > dropLimit) {
+    logW(LL_WARN, "excess files dropped - max:", dropLimit);
+  }
+
+  for (size_t idx = 0; idx < min(dropLimit, dropped_files.size()); ++idx) {
+    if (isValidExtension(getExtension(dropped_files[idx]))) {
+      // logQ("valid dropped file:", dropped_files[idx]);
+      load(dropped_files[idx]);
+      break;
+    }
+  }
+  dropped_files.clear();
 }
 
 void controller::unload() {
   for (auto& p : pages) {
-    UnloadTexture(p);
+    SDL_DestroyTexture(p.tex);
   }
   pages.clear();
   staves.clear();
@@ -381,7 +453,11 @@ void controller::unload() {
   load_flag = false;
 }
 
-void controller::close() { CloseWindow(); }
+void controller::close() {
+  SDL_DestroyRenderer(renderer);
+  SDL_DestroyWindow(window);
+  SDL_Quit();
+}
 
 void controller::render_hatch(int y, int h, int w) {
   int line_spacing = ctr.get_w() * 4.0f / W_WIDTH;
@@ -422,8 +498,6 @@ void controller::render_hatch(int y, int h, int w) {
       drawLineEx(x_start, y_start, x_end, y_end, (float)hatch_thickness, ctr.system_col);
     }
   }
-
-  drawTriangle({0.0f, (float)y}, {4.0f, (float)y}, {0.0f, (float)y + 4.0f}, ctr.system_col);
 }
 void controller::render_info() {
   const int infoSideMargin = get_w() - info_width;
@@ -437,7 +511,7 @@ void controller::render_info() {
   const string copy = " iika-re 2020-" + string(COPY_YEAR);
   static constexpr int copySymSize = 22;
 
-  Vector2 iconTextVec = measureTextEx(W_NAME, iconTextSize);
+  SDL_FPoint iconTextVec = measureTextEx(W_NAME, iconTextSize);
   double iconTextX = (get_w() - iconTextVec.x) / 2.0f;
   double iconTextY = (get_h() - iconTextVec.y) / 2.0f + 2;
 

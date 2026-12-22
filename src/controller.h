@@ -10,6 +10,7 @@
 #include "build_target.h"
 #include "color.h"
 #include "data.h"
+#include "font.h"
 #include "io.h"
 #include "text.h"
 #include "wrap.h"
@@ -25,26 +26,35 @@ using std::vector;
 
 class controller {
  public:
-  void init(vector<asset>& asset_set);
+  bool init(vector<asset>& asset_set);
   void load(string fp);
   void update();
-  void update_dropped_files();
   void unload();
   void close();
   void begin() {
-    BeginDrawing();
+    frame_start = SDL_GetTicksNS();
     clearBackground(bg_col);
   }
-  void end() { EndDrawing(); }
+  void end();
 
   bool loaded() { return load_flag; }
 
   void update_title(const string& file_path = "");
 
-  bool run() { return !WindowShouldClose() && !close_flag; }
+  bool run() { return !close_flag; }
   void set_close() { close_flag = true; }
 
-  const Font& get_font(const string& id, int size);
+  const font_atlas& get_font(const string& id, int size);
+
+  SDL_Renderer* get_renderer() { return renderer; }
+
+  bool key_pressed(SDL_Scancode key) { return keys_pressed[key]; }
+  // first key that went down this frame, SDL_SCANCODE_UNKNOWN if none did
+  SDL_Scancode first_key_pressed() { return first_key; }
+  bool left_click() { return left_pressed; }
+  float wheel_move() { return wheel; }
+
+  void open_dialog() { open_file.dialog(window); }
 
   unsigned int get_w() { return width; }
   unsigned int get_h() { return height; }
@@ -61,14 +71,13 @@ class controller {
 
   void find_system_breakpoints();
 
-  vector<Texture2D> pages;
+  vector<page_texture> pages;
   vector<vector<pair<int, int>>> staves;
   vector<vector<pair<int, int>>> systems;
   vector<vector<int>> breakpoints;
   vector<vector<int>> mark_count;
 
-  const char* FILTER_PDF = "pdf:pdf";
-  ioController open_file = ioController(OSDIALOG_OPEN, FILTER_PDF);
+  ioController open_file = ioController("pdf", "pdf");
 
   textController text;
 
@@ -99,9 +108,26 @@ class controller {
   unsigned int width = W_WIDTH;
   unsigned int height = W_HEIGHT;
 
+  void update_events();
+  void update_dropped_files();
   void update_fps();
-  int c_mon = -1;
+
+  SDL_Window* window = nullptr;
+  SDL_Renderer* renderer = nullptr;
+
+  SDL_DisplayID c_mon = 0;
+  Uint64 frame_ns = 0;
+  Uint64 frame_start = 0;
+
+  bool keys_pressed[SDL_SCANCODE_COUNT] = {};
+  SDL_Scancode first_key = SDL_SCANCODE_UNKNOWN;
+  bool left_pressed = false;
+  float wheel = 0;
+
+  vector<string> dropped_files;
+  bool drop_complete = false;
+
   bool close_flag = false;
 
-  unordered_map<string, pair<asset, map<int, Font>>> fontMap;
+  unordered_map<string, pair<asset, map<int, font_atlas>>> fontMap;
 };

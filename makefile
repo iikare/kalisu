@@ -13,21 +13,17 @@ endif
 ifeq ($(strip $(arch)),)
 
 CXX=clang++
-C=clang
 LD=-fuse-ld=mold
-CFLAGSOSD=--std=c99  $(shell pkg-config --cflags gtk+-3.0)
-LFLAGSOSD=$(shell pkg-config --libs gtk+-3.0)
-SRCSOSD=$(OSDDIR)/osdialog.c $(OSDDIR)/osdialog_gtk.c
+INCSSDL=$(shell pkg-config --cflags sdl3)
+LFLAGSSDL=$(shell pkg-config --libs sdl3)
 
 else ifeq ($(strip $(arch)),win)
 
 CXX=x86_64-w64-mingw32-g++
-CC=x86_64-w64-mingw32-ld
-C=x86_64-w64-mingw32-gcc
 DEPDEF=-DTARGET_WIN -I./dpd/mupdf/include
-CFLAGSOSD=--std=c99
-LFLAGSOSD=-lgdi32 -lwinmm -lopengl32 -lcomdlg32 -lole32 -luuid
-SRCSOSD=$(OSDDIR)/osdialog.c $(OSDDIR)/osdialog_win.c
+INCSSDL=-I./dpd/SDL-win/include
+LFLAGSSDL=-L./dpd/SDL-win/lib -lSDL3 -lm -lkernel32 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 \
+					-lversion -luuid -ladvapi32 -lsetupapi -lshell32 -ldinput8
 
 endif
 
@@ -53,17 +49,16 @@ else ifeq ($(strip $(arch)),win)
 CFLAGS=--std=c++23 -Wall -Wextra $(NONSTD)$(RELFLAGS) $(DEPDEF)
 endif
 
-CFLAGSSTD=$(CFLAGS) -fno-exceptions
+CFLAGSSTD=$(CFLAGS) $(INCSSDL) -isystem ./dpd/stb -fno-exceptions
 
 ifeq ($(strip $(arch)),)
-LFLAGS+=$(LD) -lraylib -lmupdf -lmupdf $(LFLAGSOSD)
+LFLAGS+=$(LD) -lmupdf $(LFLAGSSDL)
 else ifeq ($(strip $(arch)),win)
-LFLAGS+=-L./dpd/mupdf/build/release -lmupdf -lmupdf-third -L./dpd/raylib/src -lraylib $(LFLAGSOSD) -static -static-libgcc -static-libstdc++ -municode data/icon/i.res
+LFLAGS+=-L./dpd/mupdf/build/release -lmupdf -lmupdf-third $(LFLAGSSDL) -static -static-libgcc -static-libstdc++ data/icon/i.res
 endif
 
 PREREQ_DIR=@mkdir -p $(@D)
 
-OSDDIR=dpd/osdialog
 SRCDIR=src
 BUILDDIR=build
 BINDIR=bin
@@ -72,8 +67,6 @@ NAME=$(addprefix $(BINDIR)/, kalisu)
 
 SRCS=$(wildcard $(SRCDIR)/*.cc)
 OBJS=$(patsubst $(SRCDIR)/%.cc, $(BUILDDIR)/%.o, $(SRCS))
-
-OBJSOSD=$(patsubst $(OSDDIR)/%.c, $(BUILDDIR)/%.o, $(SRCSOSD))
 
 all:
 	@mkdir -p ./src/agh
@@ -110,18 +103,14 @@ f: clean
 	@$(MAKE) rel=a relp=begin --no-print-directory
 	@$(MAKE) arch=win rel=a relp=end --no-print-directory
 
-$(NAME): $(OBJS) $(OBJSOSD) | $(@D)
+$(NAME): $(OBJS) | $(@D)
 	$(PREREQ_DIR)
 
-	$(CXX) $(CFLAGSSTD) -o $(NAME) $(OBJS) $(OBJSOSD) $(LFLAGS)
+	$(CXX) $(CFLAGSSTD) -o $(NAME) $(OBJS) $(LFLAGS)
 
 $(OBJS): $(BUILDDIR)/%.o: $(SRCDIR)/%.cc
 	$(PREREQ_DIR)
 	$(CXX) $(CFLAGSSTD) -o $@ -c $<
-
-$(OBJSOSD): $(BUILDDIR)/%.o: $(OSDDIR)/%.c
-	$(PREREQ_DIR)
-	$(C) $(CFLAGSOSD) -o $@ -c $<
 
 pre:
 	@./tool/generate.sh ON

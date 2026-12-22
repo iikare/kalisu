@@ -2,14 +2,13 @@
   #define NO_DEBUG
 #endif
 
+#include <SDL3/SDL.h>
+
 #if defined(TARGET_WIN)
 extern "C" {
   #include "../dpd/mupdf/include/mupdf/fitz.h"
-  #include "../dpd/raylib/src/raylib.h"
-  #include "../dpd/raylib/src/rlgl.h"
 }
   #define _USE_MATH_DEFINES
 #else
   #include <mupdf/fitz.h>
-  #include <raylib.h>
 #endif

@@ -37,7 +37,7 @@ class colorRGB {
  public:
   colorRGB();
   colorRGB(double red, double green, double blue);
-  colorRGB(const Color& col);
+  colorRGB(const SDL_Color& col);
   colorRGB(const colorLAB& col);
   colorRGB(const string& hex_str);
 

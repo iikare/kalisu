@@ -1,18 +1,20 @@
 #pragma once
 
+#include <mutex>
 #include <string>
 
-#include "../dpd/osdialog/osdialog.h"
+#include "build_target.h"
 
 using std::string;
 
 class ioController {
  public:
   ioController() = delete;
-  ioController(osdialog_file_action action, string types);
-  ~ioController();
+  ioController(const char* name, const char* pattern) : filter{name, pattern} {}
 
-  void dialog(const char* defName = nullptr);
+  void dialog(SDL_Window* window);
+  // takes over the path once an open dialog is answered
+  void update();
   void reset();
   void resetPending();
   void setPending(string path);
@@ -21,10 +23,18 @@ class ioController {
   string getPath() const { return path; }
 
  private:
-  osdialog_file_action action;
-  osdialog_filters* filter;
+  // can be called from another thread
+  static void SDLCALL on_result(void* userdata, const char* const* files, int filter);
+
+  SDL_DialogFileFilter filter;
 
   bool pending_item = false;
   string path;
-  string working_dir = ".";
+  string working_dir;
+
+  std::mutex lock;
+  bool dialog_open = false;
+  bool answered = false;
+  string result;
+  string error;
 };

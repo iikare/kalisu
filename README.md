@@ -7,23 +7,26 @@ Navigate piano scores by system or group of systems.
 # dependencies
 This project requires several dependencies, many of which are submodules to this repository. Some of these modules are optional and/or platform specific.
 
-* `osdialog` (supplied as a submodule)
-* `raylib`*  (see below)
+* `SDL3` 3.2 or later*  (see below)
+* `stb` (supplied as a submodule)
 * `mupdf`**  (see below)
 * `make`
+* `pkg-config`
 * `xxd`
+* `xdg-desktop-portal` or `zenity` (Linux file dialog)
 
-Cross-compilation will require you to recompile `raylib` and `mupdf` for the target platform. For this purpose, the included submodule must be used. Compiling for
-a linux platform does not require the use of the bundled `raylib` or `mupdf` submodule. For these cases, the build process will link against the system `raylib` and `mupdf`
+Cross-compilation will require you to recompile `SDL3` and `mupdf` for the target platform. For this purpose, the included submodule must be used. Compiling for
+a linux platform does not require the use of the bundled `SDL3` or `mupdf` submodule. For these cases, the build process will link against the system `SDL3` and `mupdf`
 libraries.
 
-The current build script assumes you are building on a Linux environment with raylib installed in the appropriate directories (`/lib/libraylib.so` and `/usr/include/raylib.h`). This project should be compiler-agnostic, but for best results, use `clang`/`clang++`. For cross-compilation to Windows, the following tools are required:
+The current build script assumes you are building on a Linux environment with `SDL3` installed and visible to `pkg-config`. This project should be compiler-agnostic, but for best results, use `clang`/`clang++`. For cross-compilation to Windows, the following tools are required:
 
 * `x86_64-w64-mingw32-gcc`
 * `x86_64-w64-mingw32-g++`
 * `x86_64-w64-mingw32-ar`
 * `x86_64-w64-mingw32-ld`
 * `x86_64-w64-mingw32-ranlib`
+* `cmake` and `ninja` (to build `SDL3`)
 
 # build
 Don't forget to `git clone --recurse-submodules` when obtaining the source code!

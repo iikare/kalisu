@@ -45,7 +45,7 @@ size_t inner_vec_ct(vector<vector<T>> ov) {
 
 template <class T>
 bool pointInBox(const T& pt, const rect& box) {
-  if constexpr (is_same<T, Vector2>::value || is_same<T, point>::value) {
+  if constexpr (is_same<T, SDL_FPoint>::value || is_same<T, point>::value) {
     return static_cast<int>(pt.x) >= box.x && static_cast<int>(pt.x) < box.x + box.width &&
            static_cast<int>(pt.y) >= box.y && static_cast<int>(pt.y) < box.y + box.height;
   }
@@ -56,12 +56,12 @@ bool pointInBox(const T& pt, const rect& box) {
 rect pointToRect(const point& a, const point& b);
 point getMousePosition();
 
-void drawTextEx(const string& msg, const Vector2& pos, const colorRGB& col, unsigned char alpha = 255,
+void drawTextEx(const string& msg, const SDL_FPoint& pos, const colorRGB& col, unsigned char alpha = 255,
                 int size = 14, const string& font = DEFAULT_FONT);
 void drawTextEx(const string& msg, int x, int y, const colorRGB& col, unsigned char alpha = 255,
                 int size = 14, const string& font = DEFAULT_FONT);
 
-const Vector2 measureTextEx(const string& msg, int size = 14, const string& font = DEFAULT_FONT);
+const SDL_FPoint measureTextEx(const string& msg, int size = 14, const string& font = DEFAULT_FONT);
 
 bool isValidPath(const string& path);
 bool isValidExtension(const string& ext);
