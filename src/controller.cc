@@ -144,17 +144,7 @@ void controller::load(string fp) {
     find_staves(b_ct_by_row, pix->w);
     // logQ(b_ct_by_row);
 
-    page_texture tex = {nullptr, pix->w, pix->h};
-    SDL_Surface* surface =
-        SDL_CreateSurfaceFrom(pix->w, pix->h, SDL_PIXELFORMAT_RGB24, pix->samples, pix->stride);
-    if (surface != nullptr) {
-      tex.tex = SDL_CreateTextureFromSurface(renderer, surface);
-      SDL_DestroySurface(surface);
-    }
-    if (tex.tex == nullptr) {
-      logW(LL_WARN, "unable to create texture for page", i + 1, "-", SDL_GetError());
-    }
-    pages.push_back(tex);
+    pages.push_back({pix->w, pix->h});
 
     fz_drop_pixmap(ctx, pix);
     fz_drop_page(ctx, page_ref);
@@ -169,6 +159,52 @@ void controller::load(string fp) {
   logW(LL_INFO, "systems     |", inner_vec_ct(systems));
   logW(LL_INFO, "breakpoints |", inner_vec_ct(breakpoints));
   debug_time(start, "load");
+}
+
+void controller::draw_page(int idx, float y) {
+  if (pages[idx].tex_width != static_cast<int>(width)) {
+    render_page(idx);
+  }
+  drawTextureEx(pages[idx], {0, y});
+}
+
+void controller::render_page(int idx) {
+  release_page(idx);
+
+  page_texture& page = pages[idx];
+  page.tex_width = width;
+  page.tex_height = std::ceil(page.height * (width / static_cast<float>(page.width)));
+
+  fz_page* page_ref = fz_load_page(ctx, doc, idx);
+  fz_rect bounds = fz_bound_page(ctx, page_ref);
+  float scale = width / (bounds.x1 - bounds.x0);
+  fz_matrix ctm = fz_concat(fz_translate(-bounds.x0, -bounds.y0), fz_scale(scale, scale));
+
+  fz_pixmap* pix = fz_new_pixmap(ctx, fz_device_rgb(ctx), page.tex_width, page.tex_height, nullptr, 0);
+  fz_clear_pixmap_with_value(ctx, pix, 255);
+  fz_device* dev = fz_new_draw_device(ctx, ctm, pix);
+  fz_run_page(ctx, page_ref, dev, fz_identity, nullptr);
+  fz_close_device(ctx, dev);
+  fz_drop_device(ctx, dev);
+
+  SDL_Surface* surface =
+      SDL_CreateSurfaceFrom(pix->w, pix->h, SDL_PIXELFORMAT_RGB24, pix->samples, pix->stride);
+  if (surface != nullptr) {
+    page.tex = SDL_CreateTextureFromSurface(renderer, surface);
+    SDL_DestroySurface(surface);
+  }
+  if (page.tex == nullptr) {
+    logW(LL_WARN, "unable to create texture for page", idx + 1, "-", SDL_GetError());
+  }
+
+  fz_drop_pixmap(ctx, pix);
+  fz_drop_page(ctx, page_ref);
+}
+
+void controller::release_page(int idx) {
+  SDL_DestroyTexture(pages[idx].tex);
+  pages[idx].tex = nullptr;
+  pages[idx].tex_width = 0;
 }
 
 void controller::update_title(const string& file_path) {
@@ -330,7 +366,8 @@ void controller::find_system_breakpoints() {
       page_breakpoints.push_back(page_h);
     }
 
-    page_breakpoints.push_back(find_optimal_breakpoint(p, systems[p].back().second, page_h));
+    int last_system_end = systems[p].empty() ? 0 : systems[p].back().second;
+    page_breakpoints.push_back(find_optimal_breakpoint(p, last_system_end, page_h - 1));
 
     breakpoints.push_back(page_breakpoints);
   }

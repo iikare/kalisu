@@ -100,8 +100,13 @@ void drawTriangle(const SDL_FPoint& v1, const SDL_FPoint& v2, const SDL_FPoint& 
   fill_convex(pts, col, 255);
 }
 
-void drawTextureEx(const page_texture& tex, const SDL_FPoint& pos, float scale) {
-  SDL_FRect dest = {pos.x, pos.y, tex.width * scale, tex.height * scale};
+void drawTextureEx(const page_texture& tex, const SDL_FPoint& pos) {
+  if (tex.tex == nullptr) {
+    return;
+  }
+  // whole pixels, so filtering doesn't blur the page
+  SDL_FRect dest = {std::round(pos.x), std::round(pos.y), static_cast<float>(tex.tex_width),
+                    static_cast<float>(tex.tex_height)};
   SDL_RenderTexture(ctr.get_renderer(), tex.tex, nullptr, &dest);
 }
 

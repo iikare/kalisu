@@ -66,6 +66,10 @@ class controller {
     return total;
   }
 
+  // renders the page at window width if it isn't already
+  void draw_page(int idx, float y);
+  void release_page(int idx);
+
   void render_info();
   void render_hatch(int y, int h, int w);
 
@@ -93,6 +97,7 @@ class controller {
  private:
   void init_data(const vector<asset>& asset_set);
   void find_staves(vector<int> b_ct, int w);
+  void render_page(int idx);
   int find_optimal_breakpoint(int page, int start, int end);
 
   string file_path;

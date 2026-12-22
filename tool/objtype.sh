@@ -1,49 +1,29 @@
 #!/bin/zsh
 
+# purges cached object files when they were built with a different compiler or flags
+
 source ./tool/color.sh
+
+setopt nullglob
 
 echo
 if [[ $# -ne 1 ]]
 then
   cecho $C_F "need 1 argument, not $#"
-  return -1
+  exit 1
 fi
 
-function clear_cache() {
-  echo
-  cecho $C_F "discrepancy found in cached object files - purging cache"
-  echo
-  rm -f build/*.o
-}
+flagfile=build/flags.txt
+mkdir -p build
 
-if [[ "$1" = "win" || "$1" = "linux" ]] 
+if [[ ! -f $flagfile || "$(<$flagfile)" != "$1" ]]
 then
-  objcount=$(find build -type f -name '*.o' | wc -l)
-
-  if [[ "$1" = "win" ]] 
+  objs=(build/*.o build/*.d)
+  if (( $#objs ))
   then
-    #expecting objects of type COFF
-    coffcount=$(find build -type f -name '*.o' -exec sh -c 'file {} | grep COFF' \; | wc -l)
-    if (( coffcount != objcount ))
-    then
-      # discrepancy found
-      clear_cache
-    fi
-
-  else 
-    # expecting objects of type ELF
-    elfcount=$(find build -type f -name '*.o' -exec sh -c 'file {} | grep ELF' \; | wc -l)
-    elfcount2=$(find build -type f -name '*.o' -exec sh -c 'file {} | grep LLVM' \; | wc -l)
-    elfcount=$(echo "$elfcount+$elfcount2" | bc)
-    if (( elfcount != objcount ))
-    then
-      # discrepancy found
-      clear_cache
-    fi
+    cecho $C_F "build flags changed - purging cached object files"
+    echo
+    rm -f $objs
   fi
-
-else
-    cecho $C_F "invalid argument: $1"    
+  echo "$1" > $flagfile
 fi
-
-

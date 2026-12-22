@@ -49,7 +49,7 @@ else ifeq ($(strip $(arch)),win)
 CFLAGS=--std=c++23 -Wall -Wextra $(NONSTD)$(RELFLAGS) $(DEPDEF)
 endif
 
-CFLAGSSTD=$(CFLAGS) $(INCSSDL) -isystem ./dpd/stb -fno-exceptions
+CFLAGSSTD=$(CFLAGS) $(INCSSDL) -isystem ./dpd/stb -fno-exceptions -MMD -MP
 
 ifeq ($(strip $(arch)),)
 LFLAGS+=$(LD) -lmupdf $(LFLAGSSDL)
@@ -73,10 +73,8 @@ all:
 
 ifeq ($(strip $(arch)),win)
 	@./tool/cross.sh
-	@./tool/objtype.sh win
-else
-	@./tool/objtype.sh linux
 endif
+	@./tool/objtype.sh "$(CXX) $(CFLAGSSTD)"
 
 ifneq ($(strip $(relp)),end)
 	@$(MAKE) --no-print-directory pre
@@ -112,6 +110,8 @@ $(OBJS): $(BUILDDIR)/%.o: $(SRCDIR)/%.cc
 	$(PREREQ_DIR)
 	$(CXX) $(CFLAGSSTD) -o $@ -c $<
 
+-include $(OBJS:.o=.d)
+
 pre:
 	@./tool/generate.sh ON
 
@@ -123,7 +123,7 @@ clean:
 	@$(MAKE) --no-print-directory cleanexec
 
 cleanbuild:
-	rm -f build/*.o
+	rm -f build/*.o build/*.d
 	rm -f src/agh/*
 
 cleanexec:

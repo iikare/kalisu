@@ -8,11 +8,14 @@
 
 using std::string;
 
-// page texture with its size in pixels
+// width and height are the size breakpoints are measured in, not the size of the texture
 struct page_texture {
-  SDL_Texture* tex;
   int width;
   int height;
+
+  SDL_Texture* tex = nullptr;
+  int tex_width = 0;
+  int tex_height = 0;
 };
 
 void clearBackground(const colorRGB& col);
@@ -24,7 +27,7 @@ void drawLineEx(float xi, float yi, float xf, float yf, float thick, const color
 
 void drawTriangle(const SDL_FPoint& v1, const SDL_FPoint& v2, const SDL_FPoint& v3, const colorRGB& col);
 
-void drawTextureEx(const page_texture& tex, const SDL_FPoint& pos, float scale = 1.0f);
+void drawTextureEx(const page_texture& tex, const SDL_FPoint& pos);
 
 // true only in the frame the key went down
 bool isKeyPressed(SDL_Scancode key);

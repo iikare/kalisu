@@ -158,7 +158,11 @@ int main(int argc, char* argv[]) {
       float page_h = (float)tex.height * scale;
 
       if (current_y + page_h > 0 && current_y < ctr.get_h()) {
-        drawTextureEx(tex, {0, current_y}, scale);
+        ctr.draw_page(p, current_y);
+      }
+      else if (current_y + page_h < -(float)ctr.get_h() || current_y > 2.0f * ctr.get_h()) {
+        // a page over a window height away is rendered again when needed
+        ctr.release_page(p);
       }
 
       //// debug
